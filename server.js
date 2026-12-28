@@ -1,0 +1,81 @@
+const express = require("express");
+const crypto = require("crypto");
+const path = require("path");
+const { parseBlock, headers } = require("./src_identity.js");
+
+const API = "https://discord.com/api/v9";
+const PORT = process.env.PORT || 8080;
+const sessions = new Map(); // sid -> identity
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+const sid = () => crypto.randomBytes(16).toString("hex");
+
+async function dapi(id, method, p, body, opts = {}) {
+  const r = await fetch(API + p, {
+    method,
+    headers: headers(id, opts),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not json */ }
+  return { status: r.status, json, text };
+}
+
+function auth(req, res) {
+  const key = req.body?.sid || req.query.sid;
+  const id = key && sessions.get(key);
+  if (!id) { res.status(401).json({ error: "Chưa kết nối hoặc phiên đã hết." }); return null; }
+  return id;
+}
+
+app.post("/api/session", async (req, res) => {
+  const id = parseBlock(req.body?.block);
+  if (!id) return res.status(400).json({ error: "Khối dán vào không đọc được. Cần nguyên khối JSON Console." });
+  const me = await dapi(id, "GET", "/users/@me");
+  if (me.status !== 200) {
+    return res.status(me.status === 401 ? 401 : 502).json({ error: me.json?.message || `Discord trả ${me.status}`, code: me.json?.code });
+  }
+  const key = sid();
+  sessions.set(key, id);
+  const q = await dapi(id, "GET", "/quests/@me");
+  res.json({
+    sid: key,
+    profile: { id: me.json.id, username: me.json.username, global_name: me.json.global_name, avatar: me.json.avatar },
+    quests: q.status === 200 ? q.json.quests || [] : [],
+    questsError: q.status === 200 ? null : q.json?.message || `Discord trả ${q.status}`,
+  });
+});
+
+app.get("/api/quests", async (req, res) => {
+  const id = auth(req, res); if (!id) return;
+  const q = await dapi(id, "GET", "/quests/@me");
+  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+});
+
+app.post("/api/enroll", async (req, res) => {
+  const id = auth(req, res); if (!id) return;
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/enroll`, {});
+  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+});
+
+app.post("/api/heartbeat", async (req, res) => {
+  const id = auth(req, res); if (!id) return;
+  const body = { quest_id: req.body.questId };
+  if (req.body.terminal !== undefined) body.terminal = !!req.body.terminal;
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body);
+  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+});
+
+app.post("/api/video", async (req, res) => {
+  const id = auth(req, res); if (!id) return;
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/video-progress`, { timestamp: Number(req.body.timestamp) || 0 });
+  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+});
+
+app.get("/health", (_req, res) => res.json({ ok: true, sessions: sessions.size }));
+app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+app.listen(PORT, () => console.log(`quests-web listening on ${PORT}`));

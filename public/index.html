@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quests Web</title>
+<style>
+  :root { --bg:#0a0b0f; --card:#12141b; --line:#232735; --txt:#e7e9f0; --mut:#8b93a7; --pri:#5b6cff; --ok:#3dd68c; --warn:#f6606f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(1200px 600px at 20% -10%, #1a1f3a 0%, transparent 60%), var(--bg); color:var(--txt); font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width:920px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; letter-spacing:-0.02em; }
+  .sub { color:var(--mut); font-size:12.5px; margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px; }
+  textarea { width:100%; height:110px; resize:none; background:#0d0f15; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:10px; font-family:ui-monospace,monospace; font-size:11.5px; }
+  button { cursor:pointer; border:0; border-radius:10px; padding:10px 16px; font-weight:600; font-size:13px; color:#fff; background:linear-gradient(135deg,#5865f2,#8b5cf6); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  button.ghost { background:#1b1f2b; border:1px solid var(--line); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .quest { display:flex; gap:12px; align-items:center; padding:12px; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; }
+  .qname { font-size:13px; font-weight:600; }
+  .qmeta { font-size:11px; color:var(--mut); }
+  .bar { height:5px; background:#1b1f2b; border-radius:99px; overflow:hidden; margin-top:6px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#5865f2,#3dd68c); width:0; }
+  .tag { font-size:10px; padding:3px 7px; border-radius:99px; border:1px solid var(--line); color:var(--mut); }
+  .done { color:var(--ok); border-color:rgba(61,214,140,.35); }
+  #log { font-family:ui-monospace,monospace; font-size:11px; color:#aab3c8; max-height:180px; overflow:auto; white-space:pre-wrap; }
+  .who { font-size:12.5px; color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quests Web</h1>
+  <div class="sub">Dán khối JSON Console từ discord.com để kết nối. Toàn bộ request mang đúng bộ định danh của bạn.</div>
+
+  <div class="card" id="connect">
+    <textarea id="block" placeholder='Dán nguyên khối JSON Console vào đây: {"token":"...","ua":"...","sp":"...","fp":"...","ii":"..."}'></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="btnConnect">Kết nối</button>
+      <span id="who" class="who"></span>
+    </div>
+  </div>
+
+  <div class="card" id="panel" style="display:none">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <strong style="font-size:13px">Quest của bạn</strong>
+      <div class="row">
+        <button class="ghost" id="btnReload">Tải lại</button>
+        <button id="btnRun">Chạy tất cả</button>
+      </div>
+    </div>
+    <div id="quests"></div>
+  </div>
+
+  <div class="card">
+    <strong style="font-size:13px">Nhật ký</strong>
+    <div id="log"></div>
+  </div>
+</div>
+<script>
+let SID = null, QUESTS = [], running = false;
+const $ = (id) => document.getElementById(id);
+const log = (m) => { const el = $("log"); el.textContent += m + "\n"; el.scrollTop = el.scrollHeight; };
+
+function taskOf(q) {
+  const t = q.config?.task_config?.tasks || q.config?.task_config?.tasks_v2 || {};
+  const key = Object.keys(t).find((k) => ["PLAY_ON_DESKTOP", "WATCH_VIDEO", "PLAY_ACTIVITY", "STREAM_ON_DESKTOP", "PLAY_ON_XBOX", "PLAY_ON_PLAYSTATION"].includes(k)) || Object.keys(t)[0];
+  return key ? { type: key, cfg: t[key] } : null;
+}
+function targetOf(q, task) {
+  const c = task?.cfg || {};
+  return c.target || c.seconds_needed || c.target_progress || 0;
+}
+function progressOf(q, task) {
+  const p = q.user_status?.progress || {};
+  const v = p[task?.type] || {};
+  return Number(v.value || 0);
+}
+function nameOf(q) {
+  return q.config?.messages?.quest_name || q.config?.application?.name || "Quest " + q.id;
+}
+function isDone(q) {
+  const s = q.user_status || {};
+  return !!(s.completed_at || s.claimed_at);
+}
+
+function render() {
+  const box = $("quests");
+  if (!QUESTS.length) { box.innerHTML = '<div class="qmeta">Không có quest nào.</div>'; return; }
+  box.innerHTML = QUESTS.map((q) => {
+    const t = taskOf(q), tg = targetOf(q, t), pr = progressOf(q, t), done = isDone(q);
+    const pct = tg ? Math.min(100, Math.round((pr / tg) * 100)) : (done ? 100 : 0);
+    return `<div class="quest">
+      <div style="flex:1;min-width:0">
+        <div class="qname">${nameOf(q)}</div>
+        <div class="qmeta">${t ? t.type : "?"} · ${pr}/${tg || "?"}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <span class="tag ${done ? "done" : ""}">${done ? "xong" : pct + "%"}</span>
+    </div>`;
+  }).join("");
+}
+
+async function api(path, body, method = "POST") {
+  const r = await fetch(path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify({ ...body, sid: SID }) : undefined });
+  return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+}
+
+async function connect() {
+  const block = $("block").value.trim();
+  if (!block) return log("Dán khối JSON trước đã.");
+  $("btnConnect").disabled = true;
+  log("Đang kết nối…");
+  try {
+    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ block }) });
+    const d = await r.json();
+    if (!r.ok) { log("Lỗi: " + (d.error || r.status)); return; }
+    SID = d.sid; QUESTS = d.quests || [];
+    $("who").textContent = "@" + d.profile.username;
+    $("panel").style.display = "block";
+    render();
+    log(`Đã kết nối ${d.profile.username} · ${QUESTS.length} quest`);
+    if (d.questsError) log("Quest lỗi: " + d.questsError);
+  } catch (e) { log("Lỗi mạng: " + e.message); }
+  finally { $("btnConnect").disabled = false; }
+}
+
+async function reload() {
+  const r = await api("/api/quests", null, "POST");
+  if (r.ok) { QUESTS = r.data.quests || []; render(); log("Đã tải lại " + QUESTS.length + " quest"); }
+  else log("Tải lại lỗi: " + (r.data?.message || r.status));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function runQuest(q) {
+  const t = taskOf(q); if (!t) return;
+  const tg = targetOf(q, t);
+  await api("/api/enroll", { questId: q.id });
+  if (t.type === "WATCH_VIDEO") {
+    let ts = progressOf(q, t) || 0;
+    while (ts < (tg || 1)) {
+      ts = Math.min(tg, ts + 15);
+      const r = await api("/api/video", { questId: q.id, timestamp: ts });
+      if (!r.ok) { log(`video ${nameOf(q)}: ${r.data?.message || r.status}`); break; }
+      log(`video ${nameOf(q)} ${ts}/${tg}`);
+      await sleep(15000);
+    }
+    return;
+  }
+  for (let i = 0; i < 200; i++) {
+    const r = await api("/api/heartbeat", { questId: q.id, terminal: false });
+    if (r.status === 401) { log(`heartbeat ${nameOf(q)}: token bị từ chối (401)`); break; }
+    if (!r.ok) { log(`heartbeat ${nameOf(q)}: ${r.data?.message || r.status}`); break; }
+    const left = r.data?.progress?.value, tgt = r.data?.progress?.target || tg;
+    log(`heartbeat ${nameOf(q)} ${left ?? "?"}/${tgt ?? "?"}`);
+    if (left >= tgt) { await api("/api/heartbeat", { questId: q.id, terminal: true }); log(`xong ${nameOf(q)}`); break; }
+    await sleep(25000);
+  }
+}
+
+async function runAll() {
+  if (running) return;
+  running = true; $("btnRun").disabled = true;
+  const list = QUESTS.filter((q) => !isDone(q) && taskOf(q));
+  log(`Bắt đầu ${list.length} quest`);
+  for (const q of list) { try { await runQuest(q); } catch (e) { log("lỗi: " + e.message); } await sleep(1500); }
+  await reload();
+  running = false; $("btnRun").disabled = false;
+  log("Xong lượt chạy");
+}
+
+$("btnConnect").onclick = connect;
+$("btnReload").onclick = reload;
+$("btnRun").onclick = runAll;
+</script>
+</body>
+</html>
