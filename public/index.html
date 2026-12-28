@@ -162,13 +162,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function runQuest(q) {
   const t = taskOf(q); if (!t) return;
   const tg = targetOf(q, t);
-  await api("/api/enroll", { questId: q.id });
+  const en = await api("/api/enroll", { questId: q.id });
+  if (!en.ok && en.status !== 400) log(`enroll ${nameOf(q)}: HTTP ${en.status} ${JSON.stringify(en.data).slice(0, 160)}`);
   if (t.type === "WATCH_VIDEO") {
     let ts = progressOf(q, t) || 0;
     while (ts < (tg || 1)) {
       ts = Math.min(tg, ts + 15);
       const r = await api("/api/video", { questId: q.id, timestamp: ts });
-      if (!r.ok) { log(`video ${nameOf(q)}: ${r.data?.message || r.status}`); break; }
+      if (!r.ok) { log(`video ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 180)}`); break; }
       log(`video ${nameOf(q)} ${ts}/${tg}`);
       await sleep(15000);
     }
@@ -176,8 +177,8 @@ async function runQuest(q) {
   }
   for (let i = 0; i < 200; i++) {
     const r = await api("/api/heartbeat", { questId: q.id, terminal: false });
-    if (r.status === 401) { log(`heartbeat ${nameOf(q)}: token bị từ chối (401)`); break; }
-    if (!r.ok) { log(`heartbeat ${nameOf(q)}: ${r.data?.message || r.status}`); break; }
+    if (r.status === 401) { log(`heartbeat ${nameOf(q)}: 401 — token bị Discord từ chối (token chết hoặc sai định danh)`); break; }
+    if (!r.ok) { log(`heartbeat ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 180)}`); break; }
     const left = r.data?.progress?.value, tgt = r.data?.progress?.target || tg;
     log(`heartbeat ${nameOf(q)} ${left ?? "?"}/${tgt ?? "?"}`);
     if (left >= tgt) { await api("/api/heartbeat", { questId: q.id, terminal: true }); log(`xong ${nameOf(q)}`); break; }

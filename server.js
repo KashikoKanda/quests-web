@@ -64,8 +64,8 @@ app.post("/api/enroll", async (req, res) => {
 
 app.post("/api/heartbeat", async (req, res) => {
   const id = auth(req, res); if (!id) return;
-  const body = { quest_id: req.body.questId };
-  if (req.body.terminal !== undefined) body.terminal = !!req.body.terminal;
+  // Discord chi nhan {terminal} — gui kem quest_id la bi 400 Invalid Form Body.
+  const body = { terminal: !!req.body.terminal };
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body);
   res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
 });
