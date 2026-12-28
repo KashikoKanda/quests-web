@@ -24,6 +24,16 @@
   .bar > i { display:block; height:100%; background:linear-gradient(90deg,#5865f2,#3dd68c); width:0; }
   .tag { font-size:10px; padding:3px 7px; border-radius:99px; border:1px solid var(--line); color:var(--mut); }
   .done { color:var(--ok); border-color:rgba(61,214,140,.35); }
+  .steps { display:grid; gap:8px; }
+  .step { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:12px; border:1px solid var(--line); font-size:12px; line-height:1.5; color:#c9cfdd; }
+  .step b { color:#fff; }
+  .num { font-family:ui-monospace,monospace; font-size:11px; font-weight:700; }
+  .s1 { background:linear-gradient(112deg, rgba(88,101,242,.26), rgba(88,101,242,.05)); border-color:rgba(99,112,255,.45); box-shadow:inset 3px 0 0 #6366f1; }
+  .s1 .num { color:#aeb6ff; }
+  .s2 { background:linear-gradient(112deg, rgba(34,211,238,.2), rgba(34,211,238,.04)); border-color:rgba(34,211,238,.4); box-shadow:inset 3px 0 0 #22d3ee; }
+  .s2 .num { color:#7de7f7; }
+  .s3 { background:linear-gradient(112deg, rgba(61,214,140,.2), rgba(61,214,140,.04)); border-color:rgba(61,214,140,.4); box-shadow:inset 3px 0 0 #3dd68c; }
+  .s3 .num { color:#7cf0b4; }
   #log { font-family:ui-monospace,monospace; font-size:11px; color:#aab3c8; max-height:180px; overflow:auto; white-space:pre-wrap; }
   .who { font-size:12.5px; color:var(--ok); }
 </style>
@@ -32,6 +42,22 @@
 <div class="wrap">
   <h1>Quests Web</h1>
   <div class="sub">Dán khối JSON Console từ discord.com để kết nối. Toàn bộ request mang đúng bộ định danh của bạn.</div>
+
+  <div class="card" id="guide">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <strong style="font-size:13px">Cách lấy khối JSON</strong>
+      <button class="ghost" id="btnCopySnippet">Sao chép lệnh Console</button>
+    </div>
+    <div class="steps">
+      <div class="step s1"><span class="num">01</span><div><b>Mở discord.com</b> trên trình duyệt, đăng nhập tài khoản cần chạy quest, nhấn F12 rồi chọn tab Console.</div></div>
+      <div class="step s2"><span class="num">02</span><div><b>Dán lệnh</b> vừa sao chép vào Console rồi Enter. Lệnh chỉ đọc đúng header client Discord đang gửi, không tự bịa dữ liệu.</div></div>
+      <div class="step s3"><span class="num">03</span><div><b>Chờ khung hiện ra</b>, bấm nút Sao chép trong khung đó, rồi dán nguyên khối vào ô bên dưới và bấm Kết nối.</div></div>
+    </div>
+    <details id="snipBox" style="margin-top:10px">
+      <summary style="cursor:pointer;font-size:11.5px;color:var(--mut)">Xem toàn bộ lệnh</summary>
+      <pre id="snip" style="max-height:180px;overflow:auto;background:#0d0f15;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:10px;color:#aab3c8;white-space:pre-wrap;word-break:break-all"></pre>
+    </details>
+  </div>
 
   <div class="card" id="connect">
     <textarea id="block" placeholder='Dán nguyên khối JSON Console vào đây: {"token":"...","ua":"...","sp":"...","fp":"...","ii":"..."}'></textarea>
@@ -169,6 +195,30 @@ async function runAll() {
   running = false; $("btnRun").disabled = false;
   log("Xong lượt chạy");
 }
+
+
+let SNIPPET = null;
+async function getSnippet() {
+  if (SNIPPET) return SNIPPET;
+  const r = await fetch("/console-snippet.txt");
+  SNIPPET = await r.text();
+  $("snip").textContent = SNIPPET;
+  return SNIPPET;
+}
+$("snipBox").addEventListener("toggle", async () => { if ($("snipBox").open) await getSnippet(); });
+$("btnCopySnippet").onclick = async () => {
+  const b = $("btnCopySnippet");
+  try {
+    const text = await getSnippet();
+    await navigator.clipboard.writeText(text);
+    b.textContent = "Đã sao chép lệnh";
+    log("Đã sao chép lệnh Console. Sang tab discord.com, F12 > Console, dán rồi Enter.");
+    setTimeout(() => (b.textContent = "Sao chép lệnh Console"), 1800);
+  } catch (e) {
+    log("Không sao chép tự động được: mở Xem toàn bộ lệnh rồi copy tay.");
+    $("snipBox").open = true;
+  }
+};
 
 $("btnConnect").onclick = connect;
 $("btnReload").onclick = reload;
