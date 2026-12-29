@@ -1,7 +1,8 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
-const { parseBlock, headers } = require("./src_identity.js");
+const { parseBlock } = require("./src_identity.js");
+const { makeHeaders } = require("./src_aiko.js");
 
 const API = "https://discord.com/api/v9";
 const PORT = process.env.PORT || 8080;
@@ -14,9 +15,10 @@ app.use(express.static(path.join(__dirname, "public")));
 const sid = () => crypto.randomBytes(16).toString("hex");
 
 async function dapi(id, method, p, body, opts = {}) {
+  // Theo repo aiko: MỌI request dùng cùng một bộ định danh desktop Discord.
   const r = await fetch(API + p, {
     method,
-    headers: headers(id, opts),
+    headers: makeHeaders(id.token),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
