@@ -89,7 +89,7 @@ const $ = (id) => document.getElementById(id);
 const log = (m) => { const el = $("log"); el.textContent += m + "\n"; el.scrollTop = el.scrollHeight; };
 
 function taskOf(q) {
-  const t = q.config?.task_config?.tasks || q.config?.task_config?.tasks_v2 || {};
+  const t = q.config?.task_config_v2?.tasks || q.config?.task_config?.tasks || {};
   const key = Object.keys(t).find((k) => ["PLAY_ON_DESKTOP", "WATCH_VIDEO", "PLAY_ACTIVITY", "STREAM_ON_DESKTOP", "PLAY_ON_XBOX", "PLAY_ON_PLAYSTATION"].includes(k)) || Object.keys(t)[0];
   return key ? { type: key, cfg: t[key] } : null;
 }
@@ -100,7 +100,7 @@ function targetOf(q, task) {
 function progressOf(q, task) {
   const p = q.user_status?.progress || {};
   const v = p[task?.type] || {};
-  return Number(v.value || 0);
+  return Number(v.value || v.stream_progress_seconds || 0);
 }
 function nameOf(q) {
   return q.config?.messages?.quest_name || q.config?.application?.name || "Quest " + q.id;
@@ -162,7 +162,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function runQuest(q) {
   const t = taskOf(q); if (!t) return;
   const tg = targetOf(q, t);
-  const en = await api("/api/enroll", { questId: q.id });
+  const appId = q.config?.application?.id;
+  const en = await api("/api/enroll", {
+    questId: q.id,
+    applicationId: appId,
+    location: 11,
+    trafficRaw: q.traffic_metadata_raw ?? null,
+    trafficSealed: q.traffic_metadata_sealed ?? null,
+  });
   if (en.status === 404) { log(`bỏ qua ${nameOf(q)}: enroll 404 (quest hết hạn hoặc không mở cho tài khoản này)`); return; }
   if (!en.ok && en.status !== 400) log(`enroll ${nameOf(q)}: HTTP ${en.status} ${JSON.stringify(en.data).slice(0, 160)}`);
   if (t.type === "WATCH_VIDEO") {
@@ -177,13 +184,13 @@ async function runQuest(q) {
     return;
   }
   for (let i = 0; i < 200; i++) {
-    const r = await api("/api/heartbeat", { questId: q.id, terminal: false });
+    const r = await api("/api/heartbeat", { questId: q.id, applicationId: appId, terminal: false });
     if (r.status === 401) { log(`heartbeat ${nameOf(q)}: 401 — token bị Discord từ chối (token chết hoặc sai định danh)`); break; }
     if (r.status === 404) { log(`bỏ qua ${nameOf(q)}: Discord trả 404 (quest hết hạn hoặc chưa enroll)`); break; }
     if (!r.ok) { log(`heartbeat ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 180)}`); break; }
     const left = r.data?.progress?.value, tgt = r.data?.progress?.target || tg;
     log(`heartbeat ${nameOf(q)} ${left ?? "?"}/${tgt ?? "?"}`);
-    if (left >= tgt) { await api("/api/heartbeat", { questId: q.id, terminal: true }); log(`xong ${nameOf(q)}`); break; }
+    if (left >= tgt) { await api("/api/heartbeat", { questId: q.id, applicationId: appId, terminal: true }); log(`xong ${nameOf(q)}`); break; }
     await sleep(25000);
   }
 }

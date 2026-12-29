@@ -66,14 +66,23 @@ const fromDiscord = (q, fallback) => {
 
 app.post("/api/enroll", async (req, res) => {
   const id = auth(req, res); if (!id) return;
-  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/enroll`, {});
+  const b = req.body || {};
+  // Body that Discord accepts (location 11 = QUEST_HOME_DESKTOP).
+  const body = {
+    location: Number(b.location) || 11,
+    is_targeted: false,
+    metadata_sealed: null,
+    traffic_metadata_raw: b.trafficRaw ?? null,
+    traffic_metadata_sealed: b.trafficSealed ?? null,
+  };
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(b.questId)}/enroll`, body);
   res.status(q.status).json(fromDiscord(q));
 });
 
 app.post("/api/heartbeat", async (req, res) => {
   const id = auth(req, res); if (!id) return;
-  // Discord chi nhan {terminal} — gui kem quest_id la bi 400 Invalid Form Body.
-  const body = { terminal: !!req.body.terminal };
+  // Discord doi application_id + terminal (thieu application_id -> 400).
+  const body = { application_id: req.body.applicationId, terminal: !!req.body.terminal };
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body);
   res.status(q.status).json(fromDiscord(q));
 });
