@@ -163,6 +163,7 @@ async function runQuest(q) {
   const t = taskOf(q); if (!t) return;
   const tg = targetOf(q, t);
   const en = await api("/api/enroll", { questId: q.id });
+  if (en.status === 404) { log(`bỏ qua ${nameOf(q)}: enroll 404 (quest hết hạn hoặc không mở cho tài khoản này)`); return; }
   if (!en.ok && en.status !== 400) log(`enroll ${nameOf(q)}: HTTP ${en.status} ${JSON.stringify(en.data).slice(0, 160)}`);
   if (t.type === "WATCH_VIDEO") {
     let ts = progressOf(q, t) || 0;
@@ -178,6 +179,7 @@ async function runQuest(q) {
   for (let i = 0; i < 200; i++) {
     const r = await api("/api/heartbeat", { questId: q.id, terminal: false });
     if (r.status === 401) { log(`heartbeat ${nameOf(q)}: 401 — token bị Discord từ chối (token chết hoặc sai định danh)`); break; }
+    if (r.status === 404) { log(`bỏ qua ${nameOf(q)}: Discord trả 404 (quest hết hạn hoặc chưa enroll)`); break; }
     if (!r.ok) { log(`heartbeat ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 180)}`); break; }
     const left = r.data?.progress?.value, tgt = r.data?.progress?.target || tg;
     log(`heartbeat ${nameOf(q)} ${left ?? "?"}/${tgt ?? "?"}`);
@@ -189,7 +191,12 @@ async function runQuest(q) {
 async function runAll() {
   if (running) return;
   running = true; $("btnRun").disabled = true;
-  const list = QUESTS.filter((q) => !isDone(q) && taskOf(q));
+  const now = Date.now();
+  const list = QUESTS.filter((q) => {
+    const exp = Date.parse(q.config?.expires_at || "");
+    if (exp && exp < now) { log(`bỏ qua ${nameOf(q)}: quest đã hết hạn`); return false; }
+    return !isDone(q) && taskOf(q);
+  });
   log(`Bắt đầu ${list.length} quest`);
   for (const q of list) { try { await runQuest(q); } catch (e) { log("lỗi: " + e.message); } await sleep(1500); }
   await reload();

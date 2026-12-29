@@ -50,16 +50,24 @@ app.post("/api/session", async (req, res) => {
   });
 });
 
-app.get("/api/quests", async (req, res) => {
+async function listQuests(req, res) {
   const id = auth(req, res); if (!id) return;
   const q = await dapi(id, "GET", "/quests/@me");
   res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
-});
+}
+app.get("/api/quests", listQuests);
+app.post("/api/quests", listQuests);
+
+const fromDiscord = (q, fallback) => {
+  if (q.json) return { ...q.json, source: "discord", discordStatus: q.status };
+  if (q.status === 404) return { source: "discord", discordStatus: 404, error: "Quest không tồn tại hoặc đã hết hạn (404 từ Discord)" };
+  return { source: "discord", discordStatus: q.status, error: (fallback || q.text || "").slice(0, 200) };
+};
 
 app.post("/api/enroll", async (req, res) => {
   const id = auth(req, res); if (!id) return;
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/enroll`, {});
-  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+  res.status(q.status).json(fromDiscord(q));
 });
 
 app.post("/api/heartbeat", async (req, res) => {
@@ -67,13 +75,13 @@ app.post("/api/heartbeat", async (req, res) => {
   // Discord chi nhan {terminal} — gui kem quest_id la bi 400 Invalid Form Body.
   const body = { terminal: !!req.body.terminal };
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body);
-  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+  res.status(q.status).json(fromDiscord(q));
 });
 
 app.post("/api/video", async (req, res) => {
   const id = auth(req, res); if (!id) return;
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/video-progress`, { timestamp: Number(req.body.timestamp) || 0 });
-  res.status(q.status).json(q.json || { error: q.text.slice(0, 200) });
+  res.status(q.status).json(fromDiscord(q));
 });
 
 app.get("/health", (_req, res) => res.json({ ok: true, sessions: sessions.size }));
