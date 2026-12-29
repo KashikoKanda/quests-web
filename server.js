@@ -19,7 +19,7 @@ async function dapi(id, method, p, body, opts = {}) {
   // dung bo desktop cua aiko (va chi an toan cho request DOC).
   const r = await fetch(API + p, {
     method,
-    headers: id.ua ? blockHeaders(id, opts) : makeHeaders(id.token),
+    headers: opts.client || !id.ua ? makeHeaders(id.token) : blockHeaders(id, opts),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
@@ -86,7 +86,9 @@ app.post("/api/heartbeat", async (req, res) => {
   const id = auth(req, res); if (!id) return;
   // Discord doi application_id + terminal (thieu application_id -> 400).
   const body = { application_id: req.body.applicationId, terminal: !!req.body.terminal };
-  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body);
+  // Quest game: Discord chi chap nhan danh tinh client chinh thuc o nhip heartbeat.
+  // Chi RIENG request nay dung bo client; doc du lieu va enroll van dung khoi JSON 1:1.
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body, { client: true });
   res.status(q.status).json(fromDiscord(q));
 });
 
