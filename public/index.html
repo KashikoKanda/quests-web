@@ -65,6 +65,10 @@
       <button id="btnConnect">Kết nối</button>
       <span id="who" class="who"></span>
     </div>
+    <label class="row" style="margin-top:10px;gap:8px;cursor:pointer">
+      <input type="checkbox" id="modeClient" />
+      <span class="qmeta" style="font-size:11.5px">Dùng bộ client Discord chính thức cho TOÀN BỘ request (chỉ dùng cho token CHƯA từng dùng ở đâu)</span>
+    </label>
   </div>
 
   <div class="card" id="panel" style="display:none">
@@ -138,14 +142,15 @@ async function connect() {
   $("btnConnect").disabled = true;
   log("Đang kết nối…");
   try {
-    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ block }) });
+    const mode = $("modeClient").checked ? "client" : "block";
+    const r = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ block, mode }) });
     const d = await r.json();
     if (!r.ok) { log("Lỗi: " + (d.error || r.status)); return; }
     SID = d.sid; QUESTS = d.quests || [];
     $("who").textContent = "@" + d.profile.username;
     $("panel").style.display = "block";
     render();
-    log(`Đã kết nối ${d.profile.username} · ${QUESTS.length} quest`);
+    log(`Đã kết nối ${d.profile.username} · ${QUESTS.length} quest · chế độ ${d.mode === "client" ? "CLIENT (một bộ định danh cho tất cả)" : "khối JSON 1:1"}`);
     if (d.questsError) log("Quest lỗi: " + d.questsError);
   } catch (e) { log("Lỗi mạng: " + e.message); }
   finally { $("btnConnect").disabled = false; }

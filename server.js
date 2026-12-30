@@ -19,7 +19,7 @@ async function dapi(id, method, p, body, opts = {}) {
   // dung bo desktop cua aiko (va chi an toan cho request DOC).
   const r = await fetch(API + p, {
     method,
-    headers: opts.client || !id.ua ? makeHeaders(id.token) : blockHeaders(id, opts),
+    headers: id.mode === "client" || opts.client || !id.ua ? makeHeaders(id.token) : blockHeaders(id, opts),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
@@ -42,11 +42,14 @@ app.post("/api/session", async (req, res) => {
   if (me.status !== 200) {
     return res.status(me.status === 401 ? 401 : 502).json({ error: me.json?.message || `Discord trả ${me.status}`, code: me.json?.code });
   }
+  const mode = req.body?.mode === "client" ? "client" : "block";
+  id.mode = mode;
   const key = sid();
   sessions.set(key, id);
   const q = await dapi(id, "GET", "/quests/@me");
   res.json({
     sid: key,
+    mode,
     profile: { id: me.json.id, username: me.json.username, global_name: me.json.global_name, avatar: me.json.avatar },
     quests: q.status === 200 ? q.json.quests || [] : [],
     questsError: q.status === 200 ? null : q.json?.message || `Discord trả ${q.status}`,
