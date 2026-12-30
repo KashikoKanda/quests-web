@@ -69,6 +69,10 @@
       <input type="checkbox" id="modeClient" />
       <span class="qmeta" style="font-size:11.5px">Dùng bộ client Discord chính thức cho TOÀN BỘ request (chỉ dùng cho token CHƯA từng dùng ở đâu)</span>
     </label>
+    <label class="row" style="margin-top:8px;gap:8px;cursor:pointer">
+      <input type="checkbox" id="skipVideo" checked />
+      <span class="qmeta" style="font-size:11.5px">Chỉ chạy quest game, bỏ quest xem video (video-progress hay trả 401 và kéo token chết)</span>
+    </label>
   </div>
 
   <div class="card" id="panel" style="display:none">
@@ -207,7 +211,9 @@ async function runAll() {
   const list = QUESTS.filter((q) => {
     const exp = Date.parse(q.config?.expires_at || "");
     if (exp && exp < now) { log(`bỏ qua ${nameOf(q)}: quest đã hết hạn`); return false; }
-    return !isDone(q) && taskOf(q);
+    const tk = taskOf(q);
+    if ($("skipVideo").checked && tk && String(tk.type).startsWith("WATCH_VIDEO")) { log(`bỏ qua ${nameOf(q)}: quest xem video (đang tắt)`); return false; }
+    return !isDone(q) && !!tk;
   });
   log(`Bắt đầu ${list.length} quest`);
   for (const q of list) { try { await runQuest(q); } catch (e) { log("lỗi: " + e.message); } await sleep(1500); }
