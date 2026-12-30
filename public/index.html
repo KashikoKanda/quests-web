@@ -70,8 +70,8 @@
       <span class="qmeta" style="font-size:11.5px">Dùng bộ client Discord chính thức cho TOÀN BỘ request (chỉ dùng cho token CHƯA từng dùng ở đâu)</span>
     </label>
     <label class="row" style="margin-top:8px;gap:8px;cursor:pointer">
-      <input type="checkbox" id="skipVideo" checked />
-      <span class="qmeta" style="font-size:11.5px">Chỉ chạy quest game, bỏ quest xem video (video-progress hay trả 401 và kéo token chết)</span>
+      <input type="checkbox" id="runVideo" checked />
+      <span class="qmeta" style="font-size:11.5px">Chạy cả quest xem video (nhịp 7 giây, không vượt thời gian thật +10 giây)</span>
     </label>
   </div>
 
@@ -170,25 +170,43 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function runQuest(q) {
   const t = taskOf(q); if (!t) return;
+  const tk0 = t;
   const tg = targetOf(q, t);
   const appId = q.config?.application?.id;
   const en = await api("/api/enroll", {
     questId: q.id,
     applicationId: appId,
-    location: 11,
+    location: (String(tk0.type).startsWith("WATCH_VIDEO") && !q.config?.task_config_v2?.tasks?.WATCH_VIDEO) ? 12 : 11,
     trafficRaw: q.traffic_metadata_raw ?? null,
     trafficSealed: q.traffic_metadata_sealed ?? null,
   });
   if (en.status === 404) { log(`bỏ qua ${nameOf(q)}: enroll 404 (quest hết hạn hoặc không mở cho tài khoản này)`); return; }
   if (!en.ok && en.status !== 400) log(`enroll ${nameOf(q)}: HTTP ${en.status} ${JSON.stringify(en.data).slice(0, 160)}`);
-  if (t.type === "WATCH_VIDEO") {
-    let ts = progressOf(q, t) || 0;
-    while (ts < (tg || 1)) {
-      ts = Math.min(tg, ts + 15);
-      const r = await api("/api/video", { questId: q.id, timestamp: ts });
-      if (!r.ok) { log(`video ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 180)}`); break; }
-      log(`video ${nameOf(q)} ${ts}/${tg}`);
-      await sleep(15000);
+  if (String(t.type).startsWith("WATCH_VIDEO")) {
+    // Nhip dung theo aiko: chi day timestamp khi thoi gian that da troi du, toi da +10s.
+    const MAX_FUTURE = 10, SPEED = 7, INTERVAL = 7000;
+    const enrolledAt = Date.parse(q.user_status?.enrolled_at || "") || Date.now();
+    let done = progressOf(q, t) || 0;
+    const target = tg || 0;
+    log(`video ${nameOf(q)}: bắt đầu ${done}/${target}s`);
+    while (done < target) {
+      const maxAllowed = Math.floor((Date.now() - enrolledAt) / 1000) + MAX_FUTURE;
+      const next = Math.min(target, done + SPEED);
+      if (maxAllowed >= next) {
+        const r = await api("/api/video", { questId: q.id, timestamp: next });
+        if (r.status === 401) { log(`video ${nameOf(q)}: 401 — dừng quest này, không thử tiếp`); return; }
+        if (!r.ok) { log(`video ${nameOf(q)}: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 160)}`); }
+        else {
+          done = next;
+          log(`video ${nameOf(q)}: ${done}/${target}s${r.data?.completed_at ? " · XONG" : ""}`);
+          if (r.data?.completed_at) return;
+        }
+      }
+      await sleep(INTERVAL);
+    }
+    if (done >= target) {
+      const r = await api("/api/video", { questId: q.id, timestamp: target });
+      log(`video ${nameOf(q)}: chốt ${target}s${r.data?.completed_at ? " · XONG" : ""}`);
     }
     return;
   }
@@ -212,7 +230,7 @@ async function runAll() {
     const exp = Date.parse(q.config?.expires_at || "");
     if (exp && exp < now) { log(`bỏ qua ${nameOf(q)}: quest đã hết hạn`); return false; }
     const tk = taskOf(q);
-    if ($("skipVideo").checked && tk && String(tk.type).startsWith("WATCH_VIDEO")) { log(`bỏ qua ${nameOf(q)}: quest xem video (đang tắt)`); return false; }
+    if (tk && String(tk.type).startsWith("WATCH_VIDEO") && !$("runVideo").checked) { log(`bỏ qua ${nameOf(q)}: quest xem video (đang tắt)`); return false; }
     return !isDone(q) && !!tk;
   });
   log(`Bắt đầu ${list.length} quest`);
