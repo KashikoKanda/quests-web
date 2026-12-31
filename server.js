@@ -89,9 +89,10 @@ app.post("/api/heartbeat", async (req, res) => {
   const id = auth(req, res); if (!id) return;
   // Discord doi application_id + terminal (thieu application_id -> 400).
   const body = { application_id: req.body.applicationId, terminal: !!req.body.terminal };
-  // Quest game: Discord chi chap nhan danh tinh client chinh thuc o nhip heartbeat.
-  // Chi RIENG request nay dung bo client; doc du lieu va enroll van dung khoi JSON 1:1.
-  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body, { client: true });
+  // Heartbeat theo DUNG che do owner chon:
+  //  - "client": doi sang bo client Discord (heartbeat 200 nhung da 4 lan lam token chet)
+  //  - "block" (mac dinh): giu nguyen khoi JSON 1:1, an toan cho token
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/heartbeat`, body, { client: id.mode === "client" });
   res.status(q.status).json(fromDiscord(q));
 });
 
