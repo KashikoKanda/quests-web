@@ -130,7 +130,10 @@ function render() {
         <div class="qmeta">${t ? t.type : "?"} · ${pr}/${tg || "?"}</div>
         <div class="bar"><i style="width:${pct}%"></i></div>
       </div>
-      <span class="tag ${done ? "done" : ""}">${done ? "xong" : pct + "%"}</span>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <span class="tag ${done ? "done" : ""}">${done ? "xong" : pct + "%"}</span>
+        ${done ? `<button class="ghost" style="padding:5px 10px;font-size:11px" onclick="claim('${q.id}')">Nhận thưởng</button>` : ""}
+      </div>
     </div>`;
   }).join("");
 }
@@ -263,6 +266,13 @@ $("btnCopySnippet").onclick = async () => {
     $("snipBox").open = true;
   }
 };
+
+async function claim(qid) {
+  const r = await api("/api/claim", { questId: qid });
+  if (r.ok) { log(`đã nhận thưởng ${qid.slice(-4)}`); await reload(); }
+  else log(`nhận thưởng lỗi: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 140)}`);
+}
+window.claim = claim;
 
 $("btnConnect").onclick = connect;
 $("btnReload").onclick = reload;

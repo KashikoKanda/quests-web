@@ -102,6 +102,13 @@ app.post("/api/video", async (req, res) => {
   res.status(q.status).json(fromDiscord(q));
 });
 
+app.post("/api/claim", async (req, res) => {
+  const id = auth(req, res); if (!id) return;
+  // Nhan thuong: POST thuong, cung dinh danh khoi JSON -> khong doi danh tinh.
+  const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/claim-reward`, {});
+  res.status(q.status).json(fromDiscord(q));
+});
+
 app.get("/health", (_req, res) => res.json({ ok: true, sessions: sessions.size }));
 app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.listen(PORT, () => console.log(`quests-web listening on ${PORT}`));
