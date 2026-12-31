@@ -36,14 +36,20 @@ function auth(req, res) {
 }
 
 app.post("/api/session", async (req, res) => {
-  const id = parseBlock(req.body?.block);
-  if (!id) return res.status(400).json({ error: "Khối dán vào không đọc được. Cần nguyên khối JSON Console." });
+  const raw = String(req.body?.block || "").trim();
+  let id = parseBlock(raw);
+  // Cho phep TOKEN TRAN: khong co khoi JSON thi coi la token va dung bo client chinh thuc.
+  if (!id && /^[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{10,}$/.test(raw)) {
+    id = { token: raw, ua: "", sp: "", fp: "", ii: "", locale: "en-US", tz: "Asia/Saigon", al: "en-US" };
+  }
+  if (!id) return res.status(400).json({ error: "Dán khối JSON Console hoặc token trần." });
+  // Che do phai duoc dat TRUOC request dau tien, neu khong chinh buoc xac thuc da mang dinh danh khoi.
+  id.mode = req.body?.mode === "client" ? "client" : (id.ua ? "block" : "client");
+  const mode = id.mode;
   const me = await dapi(id, "GET", "/users/@me");
   if (me.status !== 200) {
     return res.status(me.status === 401 ? 401 : 502).json({ error: me.json?.message || `Discord trả ${me.status}`, code: me.json?.code });
   }
-  const mode = req.body?.mode === "client" ? "client" : "block";
-  id.mode = mode;
   const key = sid();
   sessions.set(key, id);
   const q = await dapi(id, "GET", "/quests/@me");
