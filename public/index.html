@@ -59,6 +59,25 @@
     </details>
   </div>
 
+  <div class="card" id="uaCard">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <strong style="font-size:13px">Quest game cần UA client Discord</strong>
+      <button class="ghost" id="btnCopyCmd">Sao chép lệnh mở Chrome</button>
+    </div>
+    <div class="qmeta" style="font-size:11.5px;line-height:1.6;margin-bottom:8px">
+      JS trong trang <b>không thể</b> đặt User-Agent cho fetch/XHR, trình duyệt cấm. Nên phải giả UA ở mức trình duyệt
+      <b>trước khi mở Discord</b>, rồi khối Console bắt được UA đó và mọi request đi đúng một UA.
+    </div>
+    <div class="step s1" style="margin-bottom:8px"><span class="num">01</span><div>Đóng hết Chrome đang mở Discord.</div></div>
+    <div class="step s2" style="margin-bottom:8px"><span class="num">02</span><div>Chạy Chrome bằng lệnh dưới, nó mở profile riêng và mang UA client Discord.</div></div>
+    <div class="step s3" style="margin-bottom:8px"><span class="num">03</span><div>Đăng nhập Discord trong cửa sổ đó, chạy lệnh Console, dán khối vào web như bình thường.</div></div>
+    <pre id="uaCmd" style="max-height:150px;overflow:auto;background:#0d0f15;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:10px;color:#aab3c8;white-space:pre-wrap;word-break:break-all">chrome.exe --user-agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9236 Chrome/138.0.7204.251 Electron/37.6.0 Safari/537.36" --user-data-dir="%TEMP%\dqa-ua" https://discord.com/channels/@me</pre>
+    <div class="qmeta" style="font-size:11px;margin-top:8px">
+      Android: Chrome trên máy không nhận cờ UA. Dùng Firefox cho Android, mở <b>about:config</b>, tạo
+      <b>general.useragent.override</b> bằng đúng chuỗi UA trên, rồi mở discord.com trong Firefox đó.
+    </div>
+  </div>
+
   <div class="card" id="connect">
     <textarea id="block" placeholder='Dán nguyên khối JSON Console vào đây: {"token":"...","ua":"...","sp":"...","fp":"...","ii":"..."}'></textarea>
     <div class="row" style="margin-top:10px">
@@ -157,6 +176,11 @@ async function connect() {
     $("who").textContent = "@" + d.profile.username;
     $("panel").style.display = "block";
     render();
+    try {
+      const blk = JSON.parse(block.slice(block.indexOf("{"), block.lastIndexOf("}") + 1));
+      const ua = String(blk.ua || "");
+      if (ua && !ua.includes("discord/")) log(`CẢNH BÁO: UA trong khối là trình duyệt (${ua.slice(0, 42)}...), quest game sẽ 401. Muốn chạy quest game thì mở lại Discord bằng lệnh ở thẻ "Quest game cần UA client Discord" rồi lấy khối mới.`);
+    } catch { /* khối không phải JSON thì bỏ qua */ }
     log(`Đã kết nối ${d.profile.username} · ${QUESTS.length} quest · chế độ ${d.mode === "client" ? "CLIENT (một bộ định danh cho tất cả)" : "khối JSON 1:1"}`);
     if (d.questsError) log("Quest lỗi: " + d.questsError);
   } catch (e) { log("Lỗi mạng: " + e.message); }
@@ -273,6 +297,18 @@ async function claim(qid) {
   else log(`nhận thưởng lỗi: HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 140)}`);
 }
 window.claim = claim;
+
+
+const UA_CLIENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9236 Chrome/138.0.7204.251 Electron/37.6.0 Safari/537.36";
+$("btnCopyCmd").onclick = async () => {
+  const isWin = navigator.userAgent.includes("Windows");
+  const cmd = isWin
+    ? `"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --user-agent="${UA_CLIENT}" --user-data-dir="%TEMP%\\dqa-ua" https://discord.com/channels/@me`
+    : `google-chrome --user-agent="${UA_CLIENT}" --user-data-dir=/tmp/dqa-ua https://discord.com/channels/@me`;
+  try { await navigator.clipboard.writeText(cmd); log("Đã sao chép lệnh mở Chrome kèm UA client."); }
+  catch { log("Không sao chép tự động được, copy tay trong khung lệnh."); }
+  $("uaCmd").textContent = cmd;
+};
 
 $("btnConnect").onclick = connect;
 $("btnReload").onclick = reload;
