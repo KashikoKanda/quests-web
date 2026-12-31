@@ -128,12 +128,25 @@ function pushCli(chunk) {
   if (cliBuf.length > 600) cliBuf = cliBuf.slice(-600);
 }
 
-app.post("/api/cli/run", (req, res) => {
+app.post("/api/cli/run", async (req, res) => {
   const token = String(req.body?.token || "").trim();
   if (!token) return res.status(400).json({ error: "Cần token Discord (token trần)." });
   if (cliProc && cliProc.exitCode === null) { try { cliProc.kill("SIGKILL"); } catch {} }
   cliBuf = [];
   cliBuf.push(`[cli] bắt đầu ${new Date().toISOString()}`);
+  // Kiem token TRUOC khi chay CLI, bang dung bo header ma CLI se dung.
+  // 200 = token con song luc bat dau; 401 = token da chet tu truoc.
+  try {
+    const { makeHeaders: mk } = require("./src_aiko.js");
+    const pre = await fetch("https://discord.com/api/v9/users/@me", { headers: mk(token) });
+    const body = await pre.text();
+    let who = "";
+    try { const j = JSON.parse(body); who = j.username ? " @" + j.username : ""; } catch {}
+    cliBuf.push(`[check] /users/@me truoc khi chay: HTTP ${pre.status}${who}`);
+    if (pre.status === 401) cliBuf.push("[check] Token đã chết TRƯỚC khi CLI chạy — không phải CLI giết.");
+  } catch (e) {
+    cliBuf.push(`[check] không gọi được Discord: ${e.message}`);
+  }
   try {
     cliProc = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "cli/farm.ts"], {
       cwd: __dirname,
