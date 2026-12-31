@@ -1,0 +1,38 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/><title>CLI · HieuTool</title>
+<style>
+body{margin:0;background:#0a0b0f;color:#e7e9f0;font-family:ui-sans-serif,system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:24px 16px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:#8b93a7;font-size:12px;margin-bottom:14px}
+.card{background:#12141b;border:1px solid #232735;border-radius:14px;padding:14px;margin-bottom:12px}
+input{width:100%;background:#0d0f15;color:#e7e9f0;border:1px solid #232735;border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:12px}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;font-weight:600;font-size:13px;color:#fff;background:linear-gradient(135deg,#5865f2,#8b5cf6);margin-right:8px}
+button.ghost{background:#1b1f2b;border:1px solid #232735}
+pre{background:#0d0f15;border:1px solid #232735;border-radius:10px;padding:12px;height:420px;overflow:auto;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word;color:#aab3c8;margin:0}
+</style></head><body><div class="wrap">
+<h1>CLI trong container</h1>
+<div class="sub">Chạy HieuTool ngay trong Render, không cần Shell. Token chỉ nằm trong bộ nhớ tiến trình, không ghi ra file.</div>
+<div class="card">
+  <input id="tok" placeholder="Dán token Discord (token trần) vào đây" />
+  <div style="margin-top:10px"><button id="run">Chạy</button><button class="ghost" id="stop">Dừng</button><button class="ghost" id="clear">Xoá log</button></div>
+</div>
+<div class="card"><pre id="log"></pre></div>
+</div>
+<script>
+const $=(i)=>document.getElementById(i);
+$("run").onclick=async()=>{
+  const token=$("tok").value.trim(); if(!token) return;
+  const r=await fetch("/api/cli/run",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})});
+  const d=await r.json(); if(!r.ok) alert(d.error||r.status);
+};
+$("stop").onclick=()=>fetch("/api/cli/stop",{method:"POST"});
+$("clear").onclick=()=>{ $("log").textContent=""; };
+setInterval(async()=>{
+  try{
+    const r=await fetch("/api/cli/log"); const d=await r.json();
+    const el=$("log"); const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+    el.textContent=(d.lines||[]).join("\n");
+    if(atBottom) el.scrollTop=el.scrollHeight;
+  }catch{}
+},1500);
+</script></body></html>

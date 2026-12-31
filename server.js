@@ -1,4 +1,5 @@
 const express = require("express");
+const { spawn } = require("child_process");
 const crypto = require("crypto");
 const path = require("path");
 const { parseBlock, headers: blockHeaders } = require("./src_identity.js");
@@ -113,6 +114,50 @@ app.post("/api/claim", async (req, res) => {
   // Nhan thuong: POST thuong, cung dinh danh khoi JSON -> khong doi danh tinh.
   const q = await dapi(id, "POST", `/quests/${encodeURIComponent(req.body.questId)}/claim-reward`, {});
   res.status(q.status).json(fromDiscord(q));
+});
+
+
+// ── CLI trong container: chạy HieuTool (token trần) mà không cần Shell của Render ──
+let cliProc = null;
+let cliBuf = [];
+const stripAnsi = (t) => t.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\x1bc/g, "");
+
+function pushCli(chunk) {
+  const text = stripAnsi(chunk.toString());
+  for (const line of text.split("\n")) if (line.trim()) cliBuf.push(line.slice(0, 400));
+  if (cliBuf.length > 600) cliBuf = cliBuf.slice(-600);
+}
+
+app.post("/api/cli/run", (req, res) => {
+  const token = String(req.body?.token || "").trim();
+  if (!token) return res.status(400).json({ error: "Cần token Discord (token trần)." });
+  if (cliProc && cliProc.exitCode === null) { try { cliProc.kill("SIGKILL"); } catch {} }
+  cliBuf = [];
+  cliBuf.push(`[cli] bắt đầu ${new Date().toISOString()}`);
+  try {
+    cliProc = spawn(process.execPath, ["node_modules/tsx/dist/cli.mjs", "cli/farm.ts"], {
+      cwd: __dirname,
+      env: { ...process.env, TOKEN: token, FORCE_COLOR: "0", NO_COLOR: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    cliProc.stdout.on("data", pushCli);
+    cliProc.stderr.on("data", pushCli);
+    cliProc.on("exit", (code) => cliBuf.push(`[cli] kết thúc, exit ${code}`));
+    cliProc.on("error", (e) => cliBuf.push(`[cli] lỗi spawn: ${e.message}`));
+  } catch (e) {
+    cliBuf.push(`[cli] lỗi: ${e.message}`);
+    return res.status(500).json({ error: e.message });
+  }
+  res.json({ started: true });
+});
+
+app.get("/api/cli/log", (_req, res) =>
+  res.json({ lines: cliBuf.slice(-250), running: !!cliProc && cliProc.exitCode === null })
+);
+
+app.post("/api/cli/stop", (_req, res) => {
+  if (cliProc && cliProc.exitCode === null) { try { cliProc.kill("SIGKILL"); } catch {} }
+  res.json({ stopped: true });
 });
 
 app.get("/health", (_req, res) => res.json({ ok: true, sessions: sessions.size }));

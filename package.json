@@ -4,7 +4,21 @@
   "private": true,
   "type": "commonjs",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=20" },
-  "dependencies": { "express": "^4.19.2" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "@discordjs/core": "^1.1.1",
+    "@discordjs/rest": "^2.2.0",
+    "@discordjs/ws": "^1.0.2",
+    "discord-api-types": "^0.37.61",
+    "undici": "^6.0.0",
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.3",
+    "tsx": "^4.7.0"
+  }
 }
